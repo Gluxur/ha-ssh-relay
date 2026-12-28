@@ -76,6 +76,17 @@ variable "remove_legacy" {
   default     = false
 }
 
+variable "auto_reboot_time" {
+  description = "Run relay-setup.sh with --auto-reboot: HH:MM (VM time, UTC) at which the VM reboots when a security update requires it. Empty: setting left untouched."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = can(regex("^(([01][0-9]|2[0-3]):[0-5][0-9])?$", var.auto_reboot_time))
+    error_message = "auto_reboot_time must be HH:MM (for example 04:00) or empty."
+  }
+}
+
 variable "alert_email" {
   description = "Email address for the cost alerts (alert on any charge)"
   type        = string

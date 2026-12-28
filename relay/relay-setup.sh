@@ -7,7 +7,8 @@
 # without decrypting it.
 #
 # Usage:
-#   sudo bash relay-setup.sh [--remove-legacy] <tenants.json>   apply (root)
+#   sudo bash relay-setup.sh [--remove-legacy] [--auto-reboot HH:MM] <tenants.json>
+#                                                               apply (root)
 #   bash relay-setup.sh --render <dir> <tenants.json>           render only
 #
 # tenants.json: {"tenants": {"<name>": {"domain": "...", "port": 18123,
@@ -27,6 +28,7 @@ NGINX_CONF=/etc/nginx/nginx.conf
 NGINX_STREAM_DIR=/etc/nginx/stream.d
 NGINX_RELAY_CONF=/etc/nginx/stream.d/ha-relay.conf
 RELAY_GROUP=ha-relay
+AUTO_REBOOT_CONF=${AUTO_REBOOT_CONF:-/etc/apt/apt.conf.d/52ha-relay-auto-reboot}
 LEGACY_USER=ha-tunnel
 BEGIN_MARK='# BEGIN ha-relay'
 END_MARK='# END ha-relay'
@@ -42,7 +44,7 @@ die() {
 
 usage() {
   cat >&2 <<'EOF'
-usage: relay-setup.sh [--remove-legacy] <tenants.json>
+usage: relay-setup.sh [--remove-legacy] [--auto-reboot HH:MM] <tenants.json>
        relay-setup.sh --render <dir> <tenants.json>
 EOF
   exit "${1:-1}"
@@ -335,7 +337,7 @@ write_sshd_match() {
 
 install_packages() {
   local pkg status missing=()
-  for pkg in nginx libnginx-mod-stream iptables-persistent jq; do
+  for pkg in nginx libnginx-mod-stream iptables-persistent jq "$@"; do
     # shellcheck disable=SC2016  # dpkg-query format, not a shell expansion
     status=$(dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null) || status=""
     [[ "$status" == "install ok installed" ]] || missing+=("$pkg")
@@ -630,6 +632,26 @@ configure_firewall() {
   netfilter-persistent save
 }
 
+# render_auto_reboot <HH:MM>: read after 50unattended-upgrades, so it wins.
+render_auto_reboot() {
+  cat <<EOF
+// Managed by relay-setup.sh --auto-reboot, do not edit.
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+Unattended-Upgrade::Automatic-Reboot-Time "$1";
+EOF
+}
+
+valid_time() { [[ "$1" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; }
+
+# configure_auto_reboot <HH:MM or empty>: without a time, nothing is touched.
+configure_auto_reboot() {
+  [[ -n "$1" ]] || return 0
+  render_auto_reboot "$1" >"$AUTO_REBOOT_CONF"
+  chmod 644 "$AUTO_REBOOT_CONF"
+  log "automatic reboot at $1 (server time) when an unattended upgrade requires it"
+}
+
 # ── Checks and reloads ────────────────────────────────────────────────────────
 
 # Admin user intact, each tenant limited to its own port. sshd -T prints every
@@ -760,10 +782,16 @@ show_fingerprint() {
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 main() {
-  local remove_legacy=0 render_dir="" file=""
+  local remove_legacy=0 auto_reboot="" render_dir="" file=""
   while (($#)); do
     case "$1" in
       --remove-legacy) remove_legacy=1 ;;
+      --auto-reboot)
+        (($# >= 2)) || usage
+        valid_time "$2" || die "--auto-reboot: expected HH:MM, got \"$2\""
+        auto_reboot=$2
+        shift
+        ;;
       --render)
         (($# >= 2)) || usage
         render_dir=$2
@@ -790,7 +818,12 @@ main() {
 
   [[ $EUID -eq 0 ]] || die "must run as root (sudo bash relay-setup.sh ...)"
 
-  install_packages                            # 1
+  # 1
+  if [[ -n "$auto_reboot" ]]; then
+    install_packages unattended-upgrades
+  else
+    install_packages
+  fi
   validate_tenants "$file" || exit 1          # 2: nothing modified on failure
   require_tenants "$file" || exit 1
   trap on_exit EXIT
@@ -818,6 +851,7 @@ main() {
   ROLLBACK_ARMED=0
   remove_stale_users                          # not rolled back
   prune_backups "$SSHD_CONFIG" "$SSHD_GLOBAL" "$NGINX_CONF" "$NGINX_RELAY_CONF"
+  configure_auto_reboot "$auto_reboot"
   show_fingerprint                            # 9
 }
 

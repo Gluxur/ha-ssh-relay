@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A Home Assistant custom integration (HACS, domain `ssh_relay`, HA 2025.1+) that keeps a key-only reverse SSH tunnel (`ssh -R 127.0.0.1:<port>`) open to a relay VM, plus the relay side:
 
-- `relay/relay-setup.sh`: idempotent, root, configures any Ubuntu/Debian relay from a tenants JSON (users `relay-<name>`, sshd `Match` block between `# BEGIN/END ha-relay` markers, nginx stream + `ssl_preread` on 443/8123 routing by SNI, iptables). Rolls back on failure. `--render <dir>` renders without root; `--remove-legacy` takes port 8123 over from the old `ha-tunnel` user.
+- `relay/relay-setup.sh`: idempotent, root, configures any Ubuntu/Debian relay from a tenants JSON (users `relay-<name>`, sshd `Match` block between `# BEGIN/END ha-relay` markers, nginx stream + `ssl_preread` on 443/8123 routing by SNI, iptables). Rolls back on failure. `--render <dir>` renders without root; `--remove-legacy` takes port 8123 over from the old `ha-tunnel` user; `--auto-reboot HH:MM` lets unattended-upgrades reboot (without it, the setting is left alone).
 - `relay/oracle/`: OCI Always Free Terraform. `terraform_data.relay_config` copies the script and `tenants.json` and runs it over SSH when the tenants, the script or `remove_legacy` change.
 
 User docs: `README.md`, `docs/install-*.md`, `docs/migration-from-ssh-tunnel.md`. `docs/superpowers/` and `.superpowers/` are gitignored working notes.

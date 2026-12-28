@@ -37,6 +37,10 @@ tenants = {
 # true switches port 8123 over to nginx. See docs/migration-from-ssh-tunnel.md.
 remove_legacy = false
 
+# Reboot at this time (UTC) when a security update requires it. Tunnels
+# reconnect on their own. Empty: no automatic reboot is configured.
+auto_reboot_time = "04:00"
+
 # Email for the cost alerts (actual AND forecast charges).
 alert_email = "you@example.com"
 
