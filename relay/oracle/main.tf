@@ -182,14 +182,15 @@ resource "oci_core_public_ip" "relay" {
 }
 
 # ── Relay configuration (users, sshd, nginx, firewall) ────────────────────────
-# Runs relay-setup.sh over SSH whenever the tenants, the script or
-# remove_legacy change. The script is idempotent and rolls back on failure.
+# Runs relay-setup.sh over SSH whenever the tenants, the script,
+# remove_legacy or auto_reboot_time change. The script is idempotent and rolls back on failure.
 
 resource "terraform_data" "relay_config" {
   triggers_replace = [
     sha256(jsonencode(var.tenants)),
     filesha256("${path.module}/../relay-setup.sh"),
     var.remove_legacy,
+    var.auto_reboot_time,
   ]
 
   # Terraform's SSH connection does not pin the VM host key. Acceptable with
@@ -221,7 +222,7 @@ resource "terraform_data" "relay_config" {
     inline = [
       # First boot: let cloud-init finish its apt-get (dpkg lock) first.
       "sudo timeout 900 cloud-init status --wait > /dev/null || true",
-      "sudo bash /home/ubuntu/.ha-relay/relay-setup.sh ${var.remove_legacy ? "--remove-legacy " : ""}/home/ubuntu/.ha-relay/tenants.json",
+      "sudo bash /home/ubuntu/.ha-relay/relay-setup.sh ${var.remove_legacy ? "--remove-legacy " : ""}${var.auto_reboot_time != "" ? "--auto-reboot ${var.auto_reboot_time} " : ""}/home/ubuntu/.ha-relay/tenants.json",
     ]
   }
 }

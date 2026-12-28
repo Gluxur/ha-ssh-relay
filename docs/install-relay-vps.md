@@ -111,6 +111,45 @@ IP back. Then check, in Home Assistant, that the SSH Relay status is
 `connected` and that its `host_key_fingerprint` attribute matches the
 fingerprint printed by the script.
 
+## Updates and automatic reboot
+
+Ubuntu installs security updates on its own (`unattended-upgrades`) but never
+reboots by default, so a new kernel stays inactive. To reboot when an update
+requires it:
+
+```bash
+sudo bash relay-setup.sh --auto-reboot 04:00 tenants.json
+```
+
+The time is the server's (`timedatectl`). This installs `unattended-upgrades`
+if missing and writes `/etc/apt/apt.conf.d/52ha-relay-auto-reboot`. Remote
+access is down during the reboot, then the tunnels reconnect on their own.
+Without the option, the script leaves this setting as it is; delete the file
+to go back.
+
+## fail2ban (optional)
+
+The script does not install fail2ban: SSH only accepts keys. To ban scanners
+anyway, `sudo apt install fail2ban`, then write
+`/etc/fail2ban/jail.d/ha-relay.local`:
+
+```ini
+[sshd]
+enabled = true
+mode = aggressive
+banaction = nftables-multiport
+maxretry = 5
+findtime = 1h
+bantime = 1d
+# Home IPs of the tenants, and yours: a ban also cuts the tunnel.
+ignoreip = 127.0.0.1/8 ::1 203.0.113.10 203.0.113.20
+```
+
+Keep `nftables-multiport`: with the iptables actions, running the script again
+would save the bans in `/etc/iptables/rules.v4`. Ubuntu 22.04 does not start
+the service on install: `sudo systemctl enable --now fail2ban`, then check with
+`sudo fail2ban-client status sshd`.
+
 ## Change the tenants
 
 Edit `tenants.json`, copy it again and run the script again. Adding a tenant

@@ -636,3 +636,22 @@ def test_on_exit_ignores_signals_during_rollback():
     lines = body.splitlines()
     assert lines[1].strip() == "local rc=$?"
     assert "trap '' INT TERM HUP" in [line.strip() for line in lines[2:4]]
+
+
+@pytest.mark.parametrize("value", ["4:00", "24:00", "04:60", "", '04:00";'])
+def test_auto_reboot_rejects_bad_time(value):
+    result = _bash("--auto-reboot", value, EXAMPLE.as_posix())
+    assert result.returncode == 1
+    assert "expected HH:MM" in result.stderr
+
+
+def test_auto_reboot_conf(tmp_path):
+    conf = tmp_path / "52ha-relay-auto-reboot"
+    code = f'{PRELUDE}source {SCRIPT}; AUTO_REBOOT_CONF="$1"; configure_auto_reboot "$2"'
+    assert _run(code, conf.as_posix(), "").returncode == 0
+    assert not conf.exists()  # no option: untouched
+    result = _run(code, conf.as_posix(), "04:00")
+    assert result.returncode == 0, result
+    text = conf.read_text()
+    assert 'Unattended-Upgrade::Automatic-Reboot "true";' in text
+    assert 'Unattended-Upgrade::Automatic-Reboot-Time "04:00";' in text

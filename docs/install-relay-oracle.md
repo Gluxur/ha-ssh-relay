@@ -4,7 +4,7 @@
 Infrastructure (OCI) with a reserved public IP, opens ports 22, 443 and 8123,
 adds a budget alert on any charge, and runs
 [`relay-setup.sh`](../relay/relay-setup.sh) on the VM over SSH every time the
-tenants list, the script or `remove_legacy` changes.
+tenants list, the script, `remove_legacy` or `auto_reboot_time` changes.
 
 ## Prerequisites
 
@@ -44,6 +44,7 @@ Edit `terraform.tfvars` (never commit it):
 | `admin_ssh_private_key_path` | `~/.ssh/ha_relay_admin`: Terraform connects with it to run `relay-setup.sh`. |
 | `tenants` | One entry per Home Assistant (below). |
 | `remove_legacy` | `false`. Only for a migration from the old `ha-tunnel` setup. |
+| `auto_reboot_time` | `04:00` (UTC): reboot then when a security update requires it. Empty: left untouched. |
 | `alert_email` | Where the cost alerts go. |
 | `vm_shape` | `VM.Standard.A1.Flex` (ARM, preferred) or `VM.Standard.E2.1.Micro` (x86, when ARM capacity is exhausted). |
 
@@ -106,7 +107,7 @@ app keeps writing your home IP back.
 ## Add, change or remove a tenant
 
 Edit `tenants` and run `terraform apply`. A change of the list, of
-`relay-setup.sh` or of `remove_legacy` replaces `terraform_data.relay_config`, which runs the script
+`relay-setup.sh`, `remove_legacy` or `auto_reboot_time` replaces `terraform_data.relay_config`, which runs the script
 again. Removing a tenant cuts its sessions and deletes its user. The VM, its IP
 and its host key are never recreated by these changes: `metadata` (including
 `user_data`) and `source_details` are ignored after creation.
