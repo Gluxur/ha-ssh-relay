@@ -22,7 +22,7 @@ phone/app ──TLS (SNI)──▶ relay :443 and :8123     nginx stream + ssl_p
 ```
 
 - Each Home Assistant is a **tenant**: its own Unix user `relay-<name>`, its own key, and the right to listen on **one loopback port only**.
-- nginx reads the server name from the TLS handshake and forwards the encrypted stream to the tenant's port. TLS ends in Home Assistant, with its own certificate: the relay never sees your traffic in clear.
+- nginx reads the server name from the TLS handshake and forwards the encrypted stream to the tenant's port. TLS ends in Home Assistant, with its own certificate: the relay does not decrypt your traffic (see [Security](#security) for what a compromised relay could do).
 - The integration generates the SSH key itself (ed25519, no password anywhere), pins the relay host key on the first connection, and reconnects with backoff.
 
 > If you want remote access without running a server, [Home Assistant Cloud (Nabu Casa)](https://www.nabucasa.com/) is the simplest option, and it funds the development of Home Assistant.
@@ -83,8 +83,9 @@ Coming from a single-tenant `ssh -R` setup (user `ha-tunnel`, custom `ssh_tunnel
 - **No decryption on the relay.** nginx forwards the TLS stream by its server name; certificates and keys stay in each Home Assistant.
 - **Pinned relay host key.** The first successful connection pins the relay ed25519 host key. A different key closes the tunnel and raises a repair issue; it is never accepted automatically.
 - **Secrets.** The private key is stored in the Home Assistant config entry (`/config/.storage`, so also in backups) and is never logged.
-- Home Assistant sees relayed connections as coming from a local address, not from the real client. Keep strong passwords and multi-factor authentication on your Home Assistant users.
-- Anyone with admin access to the relay can stop or redirect tunnels (not read the TLS traffic). Only share a relay with people who trust its admin.
+- **Every relayed visitor looks local to Home Assistant**, which never sees the real client IP. Users limited to the local network and `local_only` webhooks are therefore reachable from the internet, `trusted_networks` could let visitors in without a password, and `ip_ban_enabled` with a login threshold would ban everybody at once. Use strong passwords and multi-factor authentication on every user, and do not use `trusted_networks`.
+- **You must trust the relay admin.** Anyone with admin access to the relay can stop or redirect tunnels. They cannot passively read the TLS traffic, but since your domain points at the relay, they could obtain a valid certificate for it and intercept new connections, passwords included. Only share a relay with people who trust its admin, and protect the admin SSH key with a passphrase.
+- **Limited connections.** nginx accepts 100 simultaneous connections per client IP, so that a single client cannot saturate the relay.
 - Report vulnerabilities privately, see [SECURITY.md](SECURITY.md).
 
 ## Limitations

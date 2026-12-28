@@ -28,6 +28,8 @@ NGINX_CONF=/etc/nginx/nginx.conf
 NGINX_STREAM_DIR=/etc/nginx/stream.d
 NGINX_RELAY_CONF=/etc/nginx/stream.d/ha-relay.conf
 RELAY_GROUP=ha-relay
+# Simultaneous connections per client IP, all tenants together.
+MAX_CONNS_PER_IP=100
 AUTO_REBOOT_CONF=${AUTO_REBOOT_CONF:-/etc/apt/apt.conf.d/52ha-relay-auto-reboot}
 LEGACY_USER=ha-tunnel
 BEGIN_MARK='# BEGIN ha-relay'
@@ -183,12 +185,17 @@ render_nginx() {
   done <<<"$rows"
   # Nothing listens on port 1: unknown names get their connection closed.
   printf '    default 127.0.0.1:1;\n}\n\n'
+  # Per client IP, so that one client cannot use up the worker connections of
+  # every tenant. High enough for a home or a mobile carrier behind one IP.
+  # shellcheck disable=SC2016
+  printf 'limit_conn_zone $binary_remote_addr zone=ha_relay_clients:10m;\n\n'
   printf 'server {\n    listen 443;\n'
   if [[ "$no_8123" != "--no-8123" ]]; then
     printf '    listen 8123;\n'
   fi
   # shellcheck disable=SC2016
   printf '    ssl_preread on;\n    proxy_pass $ha_relay_upstream;\n'
+  printf '    limit_conn ha_relay_clients %s;\n' "$MAX_CONNS_PER_IP"
   # Home Assistant websockets can stay idle for a long time.
   printf '    proxy_connect_timeout 5s;\n    proxy_timeout 24h;\n}\n'
 }

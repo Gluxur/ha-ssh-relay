@@ -655,3 +655,10 @@ def test_auto_reboot_conf(tmp_path):
     text = conf.read_text()
     assert 'Unattended-Upgrade::Automatic-Reboot "true";' in text
     assert 'Unattended-Upgrade::Automatic-Reboot-Time "04:00";' in text
+
+
+def test_render_nginx_limits_connections_per_ip():
+    result = _bash(EXAMPLE.as_posix(), func="render_nginx")
+    assert result.returncode == 0, result
+    assert "limit_conn_zone $binary_remote_addr zone=ha_relay_clients:10m;" in result.stdout
+    assert "    limit_conn ha_relay_clients 100;" in result.stdout

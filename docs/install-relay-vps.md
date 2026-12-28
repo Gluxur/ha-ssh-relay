@@ -74,7 +74,7 @@ In order, the script:
    and the `Match` blocks at the end of `/etc/ssh/sshd_config`, between
    `# BEGIN ha-relay` and `# END ha-relay`;
 5. writes `/etc/nginx/stream.d/ha-relay.conf` (stream server on 443 and 8123,
-   `ssl_preread`, domain → `127.0.0.1:<port>`, unknown names closed) and
+   `ssl_preread`, domain → `127.0.0.1:<port>`, unknown names closed, 100 connections per client IP) and
    includes it from `nginx.conf`;
 6. accepts 22, 443 and 8123 in iptables and saves the rules;
 7. checks `sshd -t`, `nginx -t`, and with `sshd -T` that an admin login
